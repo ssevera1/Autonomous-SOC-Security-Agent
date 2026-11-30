@@ -27,6 +27,11 @@ class VirusTotalAPIError(Exception):
     pass
 
 
+class TimeoutError(Exception):
+    """Raised when an API call exceeds its timeout budget."""
+    pass
+
+
 def _connect_virustotal_client() -> None:
     """Perform the (mocked) client handshake.
 
@@ -61,6 +66,9 @@ def _initialize_virustotal_client(deadline: float) -> bool:
             logger.info("[VirusTotal API] Initializing client (attempt %d/%d)", attempt, _MAX_RETRIES)
             _connect_virustotal_client()
             return True
+        except TimeoutError:
+            logger.error("[VirusTotal API] Client initialization timed out on attempt %d", attempt)
+            return False
         except Exception as e:
             logger.warning("[VirusTotal API] Client initialization attempt %d failed: %s", attempt, str(e))
             if attempt >= _MAX_RETRIES:
@@ -135,6 +143,9 @@ def virustotal_ip_check(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> O
             logger.info("[VirusTotal API] Result: %s (score=%d)", verdict.value, score)
             return result
 
+        except TimeoutError:
+            logger.error("[VirusTotal API] Attempt %d timed out for IP %s", attempt, ip)
+            return None
         except Exception as e:
             logger.warning("[VirusTotal API] Attempt %d failed: %s", attempt, str(e))
             if attempt >= _MAX_RETRIES:
@@ -191,6 +202,9 @@ def whois_lookup(domain: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Opti
             registrar = _lookup_whois_registrar(domain)
             logger.info("[WHOIS] Result: %s", registrar)
             return registrar
+        except TimeoutError:
+            logger.error("[WHOIS] Attempt %d timed out for domain %s", attempt, domain)
+            return None
         except Exception as e:
             logger.warning("[WHOIS] Attempt %d failed: %s", attempt, str(e))
             if attempt >= _MAX_RETRIES:
@@ -245,6 +259,9 @@ def geoip_lookup(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Optional
             location = _lookup_geoip_location(ip)
             logger.info("[GeoIP] Result: %s", location)
             return location
+        except TimeoutError:
+            logger.error("[GeoIP] Attempt %d timed out for IP %s", attempt, ip)
+            return None
         except Exception as e:
             logger.warning("[GeoIP] Attempt %d failed: %s", attempt, str(e))
             if attempt >= _MAX_RETRIES:
