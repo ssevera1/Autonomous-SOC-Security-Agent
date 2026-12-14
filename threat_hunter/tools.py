@@ -159,11 +159,16 @@ def virustotal_ip_check(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> O
     return None
 
 
-def _lookup_whois_registrar(domain: str) -> str:
+def _lookup_whois_registrar(domain: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> str:
     """Perform the (mocked) WHOIS lookup.
 
     Isolated from `whois_lookup` so tests can make this step fail without
     faking the whole retry loop.
+    
+    Args:
+        domain: Domain name to look up
+        timeout: Timeout in seconds (not currently used in mock, but enforced
+            at call site)
     """
     return f"Mock Registrar for {domain}"
 
@@ -200,7 +205,11 @@ def whois_lookup(domain: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Opti
 
         try:
             logger.info("[WHOIS] Looking up domain: %s (attempt %d/%d)", domain, attempt, _MAX_RETRIES)
-            registrar = _lookup_whois_registrar(domain)
+            remaining = max(0.0, deadline - time.monotonic())
+            if remaining <= 0:
+                logger.error("[WHOIS] Timeout budget exhausted for domain %s", domain)
+                return None
+            registrar = _lookup_whois_registrar(domain, timeout=remaining)
             logger.info("[WHOIS] Result: %s", registrar)
             return registrar
         except TimeoutError as e:
@@ -219,11 +228,16 @@ def whois_lookup(domain: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Opti
     return None
 
 
-def _lookup_geoip_location(ip: str) -> str:
+def _lookup_geoip_location(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> str:
     """Perform the (mocked) GeoIP lookup.
 
     Isolated from `geoip_lookup` so tests can make this step fail without
     faking the whole retry loop.
+    
+    Args:
+        ip: IP address to look up
+        timeout: Timeout in seconds (not currently used in mock, but enforced
+            at call site)
     """
     return f"Mock Location for {ip}"
 
@@ -260,7 +274,11 @@ def geoip_lookup(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Optional
 
         try:
             logger.info("[GeoIP] Looking up IP: %s (attempt %d/%d)", ip, attempt, _MAX_RETRIES)
-            location = _lookup_geoip_location(ip)
+            remaining = max(0.0, deadline - time.monotonic())
+            if remaining <= 0:
+                logger.error("[GeoIP] Timeout budget exhausted for IP %s", ip)
+                return None
+            location = _lookup_geoip_location(ip, timeout=remaining)
             logger.info("[GeoIP] Result: %s", location)
             return location
         except TimeoutError as e:
