@@ -20,10 +20,17 @@ _KNOWN_MALICIOUS = {
 _MAX_RETRIES = 3
 _RETRY_DELAY_SECONDS = 0.5
 _REQUEST_TIMEOUT_SECONDS = 5.0
+# Claude API call timeout within tool execution
+_CLAUDE_API_TIMEOUT_SECONDS = 10.0
 
 
 class VirusTotalAPIError(Exception):
     """Raised when VirusTotal API call fails after retries."""
+    pass
+
+
+class ClaudeAPITimeoutError(Exception):
+    """Raised when Claude API call exceeds timeout during tool execution."""
     pass
 
 
@@ -97,11 +104,15 @@ def virustotal_ip_check(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> O
     Returns:
         ReputationResult if successful, None if the retries or the time budget
         are exhausted
+
+    Raises:
+        ClaudeAPITimeoutError: If Claude API call during tool execution times out.
     """
     if timeout <= 0:
         raise ValueError("timeout must be positive")
 
     deadline = time.monotonic() + timeout
+    claude_deadline = time.monotonic() + _CLAUDE_API_TIMEOUT_SECONDS
 
     # Initialization shares the same deadline as the lookup below, so the
     # whole call -- init plus retries -- stays inside `timeout`.
@@ -121,6 +132,11 @@ def virustotal_ip_check(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> O
             return None
 
         try:
+            if time.monotonic() >= claude_deadline:
+                raise ClaudeAPITimeoutError(
+                    f"Claude API call exceeded {_CLAUDE_API_TIMEOUT_SECONDS}s timeout for IP check"
+                )
+
             logger.info("[VirusTotal API] Checking reputation for IP: %s (attempt %d/%d)", ip, attempt, _MAX_RETRIES)
 
             if ip in _KNOWN_MALICIOUS:
@@ -141,6 +157,9 @@ def virustotal_ip_check(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> O
             logger.info("[VirusTotal API] Result: %s (score=%d)", verdict.value, score)
             return result
 
+        except ClaudeAPITimeoutError as e:
+            logger.error("[VirusTotal API] Claude API timeout for IP %s: %s", ip, str(e))
+            raise
         except TimeoutError as e:
             logger.warning("[VirusTotal API] Attempt %d timed out for IP %s: %s", attempt, ip, str(e))
             if attempt >= _MAX_RETRIES:
@@ -184,11 +203,15 @@ def whois_lookup(domain: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Opti
     Returns:
         Registrar string if successful, None if the retries or the time
         budget are exhausted
+
+    Raises:
+        ClaudeAPITimeoutError: If Claude API call during tool execution times out.
     """
     if timeout <= 0:
         raise ValueError("timeout must be positive")
 
     deadline = time.monotonic() + timeout
+    claude_deadline = time.monotonic() + _CLAUDE_API_TIMEOUT_SECONDS
 
     for attempt in range(1, _MAX_RETRIES + 1):
         if time.monotonic() >= deadline:
@@ -199,10 +222,18 @@ def whois_lookup(domain: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Opti
             return None
 
         try:
+            if time.monotonic() >= claude_deadline:
+                raise ClaudeAPITimeoutError(
+                    f"Claude API call exceeded {_CLAUDE_API_TIMEOUT_SECONDS}s timeout for WHOIS lookup"
+                )
+
             logger.info("[WHOIS] Looking up domain: %s (attempt %d/%d)", domain, attempt, _MAX_RETRIES)
             registrar = _lookup_whois_registrar(domain)
             logger.info("[WHOIS] Result: %s", registrar)
             return registrar
+        except ClaudeAPITimeoutError as e:
+            logger.error("[WHOIS] Claude API timeout for domain %s: %s", domain, str(e))
+            raise
         except TimeoutError as e:
             logger.warning("[WHOIS] Attempt %d timed out for domain %s: %s", attempt, domain, str(e))
             if attempt >= _MAX_RETRIES:
@@ -244,11 +275,15 @@ def geoip_lookup(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Optional
     Returns:
         Location string if successful, None if the retries or the time
         budget are exhausted
+
+    Raises:
+        ClaudeAPITimeoutError: If Claude API call during tool execution times out.
     """
     if timeout <= 0:
         raise ValueError("timeout must be positive")
 
     deadline = time.monotonic() + timeout
+    claude_deadline = time.monotonic() + _CLAUDE_API_TIMEOUT_SECONDS
 
     for attempt in range(1, _MAX_RETRIES + 1):
         if time.monotonic() >= deadline:
@@ -259,10 +294,18 @@ def geoip_lookup(ip: str, timeout: float = _REQUEST_TIMEOUT_SECONDS) -> Optional
             return None
 
         try:
+            if time.monotonic() >= claude_deadline:
+                raise ClaudeAPITimeoutError(
+                    f"Claude API call exceeded {_CLAUDE_API_TIMEOUT_SECONDS}s timeout for GeoIP lookup"
+                )
+
             logger.info("[GeoIP] Looking up IP: %s (attempt %d/%d)", ip, attempt, _MAX_RETRIES)
             location = _lookup_geoip_location(ip)
             logger.info("[GeoIP] Result: %s", location)
             return location
+        except ClaudeAPITimeoutError as e:
+            logger.error("[GeoIP] Claude API timeout for IP %s: %s", ip, str(e))
+            raise
         except TimeoutError as e:
             logger.warning("[GeoIP] Attempt %d timed out for IP %s: %s", attempt, ip, str(e))
             if attempt >= _MAX_RETRIES:
